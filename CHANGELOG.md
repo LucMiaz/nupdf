@@ -3,10 +3,13 @@
 All notable changes to nuPDF are listed here, newest first. Versions follow
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 1.1.1 (2026-11-12)
+
+### Fixed
+- `nupdf.__version__` is read from the package metadata (it reported 1.0.0).
 
 ### Documentation
-- The documentation shows the package version from its metadata (it showed 1.0.0 for 1.1); `nupdf.__version__` corrected to 1.1.
+- The documentation shows the package version from its metadata (it showed 1.0.0 for 1.1).
 - Usage page and README describe the current GUI: four sections (input files, options, rotation, output), drag and drop, Remove / Clear All, ℹ help buttons.
 - CI badges point at the `master` branch; the web version (<https://chem.cogitopia.dev/nupdf>) is mentioned.
 - Added this changelog.

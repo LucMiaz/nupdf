@@ -9,5 +9,10 @@ Typical usage
 
 from nupdf.core import merge_pdfs, read_pdf, rotate_pages
 
-__version__ = "1.1"
+try:
+    # Single source of truth: the version in pyproject.toml.
+    from importlib.metadata import PackageNotFoundError as _PNF, version as _version
+    __version__ = _version("nupdf")
+except _PNF:  # imported from a source tree that was never installed
+    __version__ = "unknown"
 __all__ = ["merge_pdfs", "read_pdf", "rotate_pages"]

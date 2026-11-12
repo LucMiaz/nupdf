@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nupdf"
-version = "1.1"
+version = "1.1.1"
 description = "Merge, rotate and reorder PDF/image files from a GUI or Python API"
 readme = "README.md"
 license = { file = "LICENSE" }
