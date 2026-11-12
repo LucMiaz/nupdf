@@ -6,9 +6,17 @@ sys.path.insert(0, os.path.abspath("../.."))
 
 # -- Project information -----------------------------------------------------
 project = "nuPDF"
-copyright = "2025, nuPDF contributors"
-author = "nuPDF contributors"
-release = "1.0.0"
+copyright = "2025-2026, Luc T. Miaz"
+author = "Luc T. Miaz"
+
+# Read the version from the installed package metadata (RTD installs the package),
+# so the docs never drift from pyproject.toml again.
+try:
+    from importlib.metadata import version as _pkg_version
+    release = _pkg_version("nupdf")
+except Exception:  # package not installed, e.g. building from a bare checkout
+    release = "unknown"
+version = release
 
 # -- General configuration ---------------------------------------------------
 extensions = [
@@ -35,4 +43,3 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 # -- Options for HTML output -------------------------------------------------
 html_theme = "sphinx_rtd_theme"
-html_static_path = ["_static"]

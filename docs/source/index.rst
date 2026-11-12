@@ -1,7 +1,7 @@
 nuPDF
 =====
 
-.. image:: https://img.shields.io/github/actions/workflow/status/LucMiaz/nupdf/ci.yml?branch=main&label=tests
+.. image:: https://img.shields.io/github/actions/workflow/status/LucMiaz/nupdf/ci.yml?branch=master&label=tests
    :alt: CI status
 
 .. image:: https://img.shields.io/pypi/pyversions/nupdf
@@ -24,6 +24,9 @@ Features
 - Automatically convert JPEG, PNG, GIF and RAW images to PDF
 - Standalone desktop GUI built with PyQt5
 - Pre-built executables available for Windows, Ubuntu and macOS
+
+For occasional use, a `web version <https://chem.cogitopia.dev/nupdf>`_ runs in the
+browser without installation.
 
 .. toctree::
    :maxdepth: 2

@@ -116,31 +116,55 @@ Supported input formats
 | ``.raw``            | Converted to PDF via Pillow              |
 +---------------------+------------------------------------------+
 
-GUI controls
-------------
+Desktop GUI
+-----------
 
-+-----------------------+--------------------------------------------------+
-| Control               | Description                                      |
-+=======================+==================================================+
-| Insert files          | Open a multi-file dialog                         |
-+-----------------------+--------------------------------------------------+
-| Insert folder         | Recursively add all supported files in a tree    |
-+-----------------------+--------------------------------------------------+
-| Up / Down             | Reorder the selected files                       |
-+-----------------------+--------------------------------------------------+
-| Merge multiple files? | Combine all listed files into one PDF            |
-+-----------------------+--------------------------------------------------+
-| Add bookmarks         | Insert PDF outline entries named after files     |
-+-----------------------+--------------------------------------------------+
-| Recto verso?          | Interleave pages for duplex scans                |
-+-----------------------+--------------------------------------------------+
-| Fronts/backs separate | Fronts and backs are in distinct files           |
-+-----------------------+--------------------------------------------------+
-| Rotation angle        | Clockwise degrees (e.g. 90, 180, 270)            |
-+-----------------------+--------------------------------------------------+
-| Pages to rotate       | Page-range string; empty = rotate all            |
-+-----------------------+--------------------------------------------------+
-| Select saving path    | Choose where to write the output PDF             |
-+-----------------------+--------------------------------------------------+
-| Start                 | Execute the operation                            |
-+-----------------------+--------------------------------------------------+
+Install the ``gui`` extra, then launch the interface with the ``nupdf`` command
+(or ``python -m nupdf.gui``):
+
+.. code-block:: bash
+
+    pip install "nupdf[gui]"
+    nupdf
+
+The window has four sections, worked through from top to bottom, and a
+**▶ Start** button that runs the operation. Every control has a tooltip, every
+option has an **ℹ** button with a longer explanation, and **❓ How to use** opens
+a quick-start guide.
+
++-----------------------------------------+-----------------------------------------------------+
+| Control                                 | Description                                         |
++=========================================+=====================================================+
+| **1 · Input Files**                                                                           |
++-----------------------------------------+-----------------------------------------------------+
+| Add Files…                              | Open a multi-file dialog                            |
++-----------------------------------------+-----------------------------------------------------+
+| Add Folder…                             | Recursively add all supported files in a folder     |
++-----------------------------------------+-----------------------------------------------------+
+| File list                               | Drop files here from the file manager; drag rows    |
+|                                         | to reorder. Duplicates are ignored.                 |
++-----------------------------------------+-----------------------------------------------------+
+| ▲ Up / ▼ Down                           | Move the selected file in the processing order      |
++-----------------------------------------+-----------------------------------------------------+
+| ✕ Remove / Clear All                    | Remove the selected files / all files               |
++-----------------------------------------+-----------------------------------------------------+
+| **2 · Options**                                                                               |
++-----------------------------------------+-----------------------------------------------------+
+| Merge all files into a single PDF       | Combine all listed files into one PDF               |
++-----------------------------------------+-----------------------------------------------------+
+| PDF Bookmarks                           | Add an outline entry named after each source file   |
++-----------------------------------------+-----------------------------------------------------+
+| Recto-verso interleaving                | Interleave front and back pages of duplex scans     |
++-----------------------------------------+-----------------------------------------------------+
+| Fronts and backs in separate files      | Fronts and backs come from two files                |
++-----------------------------------------+-----------------------------------------------------+
+| **3 · Rotation** (optional)                                                                   |
++-----------------------------------------+-----------------------------------------------------+
+| Angle                                   | Clockwise degrees (90, 180, 270); 0 skips rotation  |
++-----------------------------------------+-----------------------------------------------------+
+| Pages                                   | Page-range string (see above); empty = all pages    |
++-----------------------------------------+-----------------------------------------------------+
+| **4 · Output**                                                                                |
++-----------------------------------------+-----------------------------------------------------+
+| Choose output file…                     | Choose where to write the output PDF                |
++-----------------------------------------+-----------------------------------------------------+

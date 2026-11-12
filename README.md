@@ -1,6 +1,6 @@
 # nuPDF
 
-[![CI](https://img.shields.io/github/actions/workflow/status/LucMiaz/nupdf/ci.yml?branch=main&label=tests)](https://github.com/LucMiaz/nupdf/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/LucMiaz/nupdf/ci.yml?branch=master&label=tests)](https://github.com/LucMiaz/nupdf/actions)
 [![Python](https://img.shields.io/pypi/pyversions/nupdf)](https://pypi.org/project/nupdf/)
 [![License](https://img.shields.io/github/license/LucMiaz/nupdf)](LICENSE)
 [![Docs](https://nupdf.readthedocs.io/en/latest/)](https://nupdf.readthedocs.io)
@@ -103,33 +103,33 @@ python -m nupdf.gui
 ```
 
 ```
-┌─────────────────────────────────────┐
-│  nuPDF                              │
-│                                     │
-│  [Insert files]  [Insert folder]    │
-│                                     │
-│  ☑ Merge multiple files?            │
-│  ☑ Add bookmarks using file title?  │
-│  ☐ Recto verso?                     │
-│  ☐ Fronts and backs separate?       │
-│                                     │
-│  Rotation angle (°): [  0  ]        │
-│  Pages to rotate:    [     ]        │
-│                                     │
-│  ┌───────────────────────────────┐  │
-│  │ /path/to/file1.pdf            │  │
-│  │ /path/to/file2.pdf            │  │
-│  └───────────────────────────────┘  │
-│  [Up]  [Down]                       │
-│                                     │
-│  [Clear files list]                 │
-│  [Select saving path]               │
-│  saving/path/output.pdf             │
-│                                     │
-│  [          Start          ]        │
-│                                     │
-│  Status: Ready                      │
-└─────────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│  nuPDF                         ❓ How to use │
+│ ┌ 1 · Input Files ─────────────────────────┐ │
+│ │ [📄 Add Files…]  [📂 Add Folder…]        │ │
+│ │ ┌──────────────────────────────────────┐ │ │
+│ │ │ /path/to/file1.pdf                   │ │ │
+│ │ │ /path/to/file2.jpg                   │ │ │
+│ │ └──────────────────────────────────────┘ │ │
+│ │ Tip — drag files here directly           │ │
+│ │ [▲ Up] [▼ Down] [✕ Remove] [🗑 Clear All] │ │
+│ └──────────────────────────────────────────┘ │
+│ ┌ 2 · Options ─────────────────────────────┐ │
+│ │ ☑ Merge all files into a single PDF   ℹ  │ │
+│ │ ☑ PDF Bookmarks                       ℹ  │ │
+│ │ ☐ Recto-verso interleaving            ℹ  │ │
+│ │ ☐ Fronts and backs in separate files  ℹ  │ │
+│ └──────────────────────────────────────────┘ │
+│ ┌ 3 · Rotation (optional) ─────────────────┐ │
+│ │ Angle: [ 0 ]    Pages: [ empty = all ]   │ │
+│ └──────────────────────────────────────────┘ │
+│ ┌ 4 · Output ──────────────────────────────┐ │
+│ │ [💾 Choose output file…]                 │ │
+│ │ saving/path/output.pdf                   │ │
+│ └──────────────────────────────────────────┘ │
+│ [               ▶  Start               ]     │
+│ ✓ Ready — 2 file(s) queued.                  │
+└──────────────────────────────────────────────┘
 ```
 
 ### Page-range syntax
@@ -170,7 +170,6 @@ nupdf/
 ├── .github/workflows/
 │   ├── ci.yml           # pytest + pylint on push/PR
 │   └── release.yml      # PyInstaller binaries on version tag
-├── rotatepdf.py         # Backward-compatibility shim
 └── pyproject.toml
 ```
 
