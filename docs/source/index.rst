@@ -35,3 +35,4 @@ browser without installation.
    installation
    usage
    api
+   changelog

@@ -24,6 +24,7 @@ extensions = [
     "sphinx.ext.napoleon",
     "sphinx.ext.viewcode",
     "autoapi.extension",
+    "myst_parser",               # Markdown pages (the changelog)
 ]
 
 autoapi_dirs = ["../../nupdf"]
