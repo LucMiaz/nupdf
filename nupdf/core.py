@@ -234,7 +234,7 @@ def merge_pdfs(  # pylint: disable=too-many-locals
 
         if bookmark:
             title = Path(pdf_path).stem
-            writer.add_outline_item(title, start_page)
+            writer.add_outline_item(title=title, page_number=start_page)
 
     with open(savingpath, "wb") as fh:
         writer.write(fh)

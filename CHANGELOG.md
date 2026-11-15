@@ -6,6 +6,7 @@ All notable changes to nuPDF are listed here, newest first. Versions follow
 ## 1.2 (2026-11-15)
 
 ### Fixed
+- Bookmarks (`bookmark=True`) pass keyword arguments to `PdfWriter.add_outline_item()`; pypdf 7 deprecates positional ones and pypdf 8 removes them.
 - `nupdf.__version__` is read from the package metadata (it reported 1.0.0).
 
 ### Documentation
