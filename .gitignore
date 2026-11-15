@@ -3,3 +3,4 @@ nupdf/__pycache__/core.cpython-314.pyc
 nupdf/__pycache__/gui.cpython-314.pyc
 nupdf/__pycache__/__init__.cpython-314.pyc
 *.pyc
+.history/*

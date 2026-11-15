@@ -3,7 +3,7 @@
 All notable changes to nuPDF are listed here, newest first. Versions follow
 [semantic versioning](https://semver.org/).
 
-## 1.1.1 (2026-11-12)
+## 1.2 (2026-11-15)
 
 ### Fixed
 - `nupdf.__version__` is read from the package metadata (it reported 1.0.0).
