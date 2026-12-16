@@ -2,6 +2,7 @@ LICENSE
 README.md
 pyproject.toml
 nupdf/__init__.py
+nupdf/assemble.py
 nupdf/core.py
 nupdf/gui.py
 nupdf.egg-info/PKG-INFO
@@ -10,4 +11,5 @@ nupdf.egg-info/dependency_links.txt
 nupdf.egg-info/entry_points.txt
 nupdf.egg-info/requires.txt
 nupdf.egg-info/top_level.txt
+tests/test_assemble.py
 tests/test_core.py
