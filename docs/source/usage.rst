@@ -80,6 +80,33 @@ second):
         bookmark=False,
     )
 
+Options for each file
+~~~~~~~~~~~~~~~~~~~~~
+
+:func:`nupdf.assemble.assemble_pdf` (new in 1.3) merges files that each have
+their own options: pages to keep and their order, rotation of all or some
+pages, recto-verso interleaving, reversed order, the bookmark title, and a
+blank page after a file that ends on an odd page.
+
+.. code-block:: python
+
+   from nupdf import FileOptions, assemble_pdf
+
+   assemble_pdf(
+       [
+           ("report.pdf", FileOptions(pages="1-3, 7-end", bookmark="Report")),
+           ("scan.pdf", FileOptions(interleave=True, rotate=180, rotate_pages="2-end")),
+           ("photo.jpg", {"rotate": 90, "pad_to_even": True}),
+           "annex.pdf",
+       ],
+       "out.pdf",
+   )
+
+Page specifications are 1-indexed: ``5``, ``1-3``, ``3-1`` (backwards),
+``8-`` or ``8-end`` (to the last page), ``-3`` (from the first page),
+separated by commas, semicolons or spaces. The steps of one file run in the
+order: select, interleave, reverse, rotate, pad.
+
 Page-range syntax (GUI)
 -----------------------
 

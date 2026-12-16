@@ -3,6 +3,13 @@
 All notable changes to nuPDF are listed here, newest first. Versions follow
 [semantic versioning](https://semver.org/).
 
+## 1.3 (unreleased)
+
+### Added
+- `assemble_pdf` (module `nupdf.assemble`) merges files that each have their own options (`FileOptions`, or a dict): pages to keep and their order (`"1-3, 5, 8-end"`, backwards ranges, a page listed twice is copied twice), rotation of all kept pages or of some of them, single-page rotations, recto-verso interleaving and reversal of one file, a bookmark title per file (or none), and a blank page after a file that ends on an odd page. `max_pages` caps the output, for web services.
+- `parse_pages` reads 1-indexed page specifications; `page_order` gives the pages of one file after selection, interleaving and reversal.
+- The web version (chem.cogitopia.dev/nupdf) uses these options, with page thumbnails to leave pages out or turn them.
+
 ## 1.2 (2026-11-15)
 
 ### Fixed
