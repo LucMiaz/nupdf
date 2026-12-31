@@ -9,7 +9,10 @@ takes the options of each file separately:
 * reversed order (a stack scanned from the back),
 * the bookmark title, or no bookmark,
 * a blank page added when the file ends on an odd page, so that each file
-  starts on a recto when the result is printed double-sided.
+  starts on a recto when the result is printed double-sided,
+* a reduction of its size, by compressing its images.
+
+The size of the whole output can be limited too (see :mod:`nupdf.compress`).
 
 Conventions shared by every function of the module:
 
@@ -19,7 +22,7 @@ Conventions shared by every function of the module:
 * Rotations are **clockwise**, in degrees, and must be multiples of 90
   (PDF only stores quarter turns). They are wrapped into [0, 360): -90 is 270.
 * The steps of one file run in this order: select pages, interleave, reverse,
-  rotate, pad with a blank page. Rotations of single pages refer to page
+  rotate, reduce, pad with a blank page. Rotations of single pages refer to page
   numbers of the source file, so they stay valid whatever the order.
 
 Public names
@@ -37,10 +40,11 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Sequence, Union
+from typing import Callable, Mapping, Sequence, Union
 
 from pypdf import PdfWriter
 
+from nupdf.compress import SizeResult, check_reduction, parse_size, reduce_part, write_limited
 from nupdf.core import read_pdf
 
 PathLike = Union[str, os.PathLike]
@@ -92,6 +96,10 @@ class FileOptions:
     pad_to_even : bool, default False
         Add a blank page after the file when it gives an odd number of
         pages, so that the next file starts on a recto in double-sided print.
+    reduction : float, default 0
+        Share of the size of the file to remove, in [0, 1), by compressing its
+        images: 0.6 asks for 60 % less. When it cannot be reached, the
+        smallest version is used (see :mod:`nupdf.compress`).
 
     Examples
     --------
@@ -107,6 +115,7 @@ class FileOptions:
     reverse: bool = False
     bookmark: bool | str = True
     pad_to_even: bool = False
+    reduction: float = 0
 
     @classmethod
     def from_dict(cls, data: Mapping | None) -> FileOptions:
@@ -130,7 +139,8 @@ class FileOptions:
         Raises
         ------
         ValueError
-            If a rotation is not an integer.
+            If a rotation is not an integer, or the reduction not a number
+            in [0, 1).
 
         Examples
         --------
@@ -145,6 +155,7 @@ class FileOptions:
             known["rotate"] = int(known.get("rotate") or 0)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"rotations must be integers in degrees, got {data!r}") from exc
+        known["reduction"] = check_reduction(known.get("reduction"))
         return cls(**known)
 
 
@@ -285,11 +296,14 @@ def _rotation(options: FileOptions, page: int, rotated: set[int] | None) -> int:
 # ── Assembly ─────────────────────────────────────────────────────────────
 
 
-def assemble_pdf(
+def assemble_pdf(  # pylint: disable=too-many-arguments, too-many-locals
     files: Sequence[PathLike | tuple[PathLike, FileOptions | Mapping | None]],
     savingpath: PathLike,
     bookmarks: bool = True,
     max_pages: int | None = None,
+    *,
+    max_size: int | str | None = None,
+    on_reduction: Callable[[SizeResult], None] | None = None,
 ) -> int:
     """Write one PDF made of the pages of *files*, each with its own options.
 
@@ -311,6 +325,16 @@ def assemble_pdf(
     max_pages : int, optional
         Refuse to write more pages than this. A page can be listed many times
         in a specification, so a web service sets a limit. No limit when None.
+    max_size : int or str, optional
+        Largest size of the output, in bytes or as read by
+        :func:`~nupdf.compress.parse_size` (``"5 MB"``). The images of all
+        files are compressed until it is met, after the *reduction* of each
+        file. No limit when None.
+    on_reduction : callable, optional
+        Called with a :class:`~nupdf.compress.SizeResult` for each file that
+        has a *reduction*, in order, then for the output if *max_size* is
+        given. Its ``reached`` tells whether the file could be reduced as much
+        as asked.
 
     Returns
     -------
@@ -321,8 +345,11 @@ def assemble_pdf(
     ------
     ValueError
         If *files* is empty, a page specification cannot be read, a rotation
-        is not a multiple of 90, nothing is left to write, or the output would
-        exceed *max_pages*.
+        is not a multiple of 90, a reduction or *max_size* cannot be read,
+        nothing is left to write, or the output would exceed *max_pages*.
+    SizeLimitError
+        If the output cannot be reduced to *max_size* (a ValueError, with the
+        size that can be reached in ``smallest_size``). Nothing is written.
     FileNotFoundError
         If a source file does not exist.
 
@@ -341,6 +368,7 @@ def assemble_pdf(
     """
     if not files:
         raise ValueError("files must contain at least one entry")
+    limit = parse_size(max_size)
     writer = PdfWriter()
     for item in files:
         path, options = item if isinstance(item, tuple) else (item, None)
@@ -357,11 +385,17 @@ def assemble_pdf(
                    or (isinstance(options.rotate_pages, str) and not options.rotate_pages.strip())
                    else set(parse_pages(options.rotate_pages, n_pages)))
         start = len(writer.pages)
+        reduction = check_reduction(options.reduction)
+        # A file to reduce is first written alone, since its size is the reference.
+        part = PdfWriter() if reduction else writer
         for page in order:
-            added = writer.add_page(reader.pages[page])
+            added = part.add_page(reader.pages[page])
             angle = _rotation(options, page, rotated)
             if angle:
                 added.rotate(angle)
+        if reduction:
+            for reduced_page in reduce_part(part, path, reduction, on_reduction).pages:
+                writer.add_page(reduced_page)
         if options.pad_to_even and len(order) % 2:
             # Same size as the file's last page, so a printer does not change trays.
             box = reader.pages[order[-1]].mediabox
@@ -372,6 +406,5 @@ def assemble_pdf(
             writer.add_outline_item(title=title, page_number=start)
     if not writer.pages:
         raise ValueError("no page selected: every file's page selection is empty")
-    with open(savingpath, "wb") as fh:
-        writer.write(fh)
+    write_limited(writer, savingpath, limit, on_reduction)
     return len(writer.pages)

@@ -1,14 +1,15 @@
 """nuPDF graphical user interface.
 
 Provides a :class:`Form` dialog built with PyQt5 that wraps the
-:mod:`nupdf.core` functions for merging and rotating PDF/image files.
+:mod:`nupdf` functions for merging, rotating and reducing PDF/image files.
 
-The UI is divided into four labelled sections:
+The UI is divided into five labelled sections:
 
 1. **Input Files** — add, reorder, and remove files (drag-and-drop supported).
 2. **Options** — merge, bookmarks, recto-verso interleaving.
 3. **Rotation** — optional clockwise rotation by angle and/or page range.
-4. **Output** — choose where to save the resulting PDF.
+4. **File size** — optional reduction of each file, and maximum output size.
+5. **Output** — choose where to save the resulting PDF.
 
 Entry point
 -----------
@@ -22,6 +23,8 @@ For a directory-based (faster startup) build::
     pyinstaller --onedir --windowed --name="nuPDF" nupdf/gui.py
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from os import path, walk
@@ -32,6 +35,7 @@ from PyQt5.QtWidgets import (
     QApplication,
     QCheckBox,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
@@ -41,10 +45,12 @@ from PyQt5.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from nupdf.compress import SizeLimitError, SizeResult, compress_pdf
 from nupdf.core import merge_pdfs, rotate_pages
 
 # ---------------------------------------------------------------------------
@@ -59,6 +65,12 @@ SUPPORTED_EXTENSIONS = (
     ".gif", ".GIF",
     ".raw", ".RAW",
 )
+
+#: Item data role of the reduction of a file, in percent (the path is in UserRole).
+_REDUCTION_ROLE = Qt.UserRole + 1
+
+#: Bytes per megabyte. Decimal, like the attachment limits of mail providers.
+_MB = 10**6
 
 _FILE_FILTER = (
     "Supported files (*.pdf *.PDF *.jpg *.jpeg *.JPG *.JPEG "
@@ -115,6 +127,15 @@ _APP_STYLESHEET = """
     QGroupBox#grp_rot::title {
         color: #a0503a;
         background: #F6C0B1;
+    }
+
+    QGroupBox#grp_size {
+        border: 2px solid #BBA25D;
+        background: rgba(226,214,180,40);
+    }
+    QGroupBox#grp_size::title {
+        color: #786035;
+        background: #E2D6B4;
     }
 
     QGroupBox#grp_out {
@@ -302,11 +323,12 @@ class _DropListWidget(QListWidget):
 class Form(QDialog):  # pylint: disable=too-many-instance-attributes
     """Main nuPDF dialog window.
 
-    The UI is split into four :class:`~PyQt5.QtWidgets.QGroupBox` sections:
+    The UI is split into five :class:`~PyQt5.QtWidgets.QGroupBox` sections:
 
     * **Input Files** — add files or a folder, reorder, remove.
     * **Options** — merge toggle, bookmark toggle, recto-verso interleaving.
     * **Rotation** — clockwise angle and optional page-range filter.
+    * **File size** — reduction of each file and maximum size of the output.
     * **Output** — output file path selector.
 
     Drag-and-drop from the OS file manager is supported.  Files already
@@ -618,8 +640,11 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
         rot_grp.setLayout(rot_lay)
         root.addWidget(rot_grp)
 
-        # ==== 4 · Output ====================================================
-        out_grp = QGroupBox("4 \u00b7 Output")
+        # ==== 4 · File size =================================================
+        root.addWidget(self._make_size_group())
+
+        # ==== 5 · Output ====================================================
+        out_grp = QGroupBox("5 \u00b7 Output")
         out_grp.setObjectName("grp_out")
         out_lay = QVBoxLayout()
         out_lay.setSpacing(5)
@@ -665,6 +690,76 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
 
         self.setLayout(root)
 
+    def _make_size_group(self) -> QGroupBox:
+        """Build the *File size* section: reduction per file and maximum size."""
+        group = QGroupBox("4 \u00b7 File size  (optional \u2014 compresses images)")
+        group.setObjectName("grp_size")
+        layout = QVBoxLayout()
+        layout.setSpacing(5)
+
+        self.reduction_input = QSpinBox()
+        self.reduction_input.setRange(0, 95)
+        self.reduction_input.setSingleStep(5)
+        self.reduction_input.setValue(50)
+        self.reduction_input.setSuffix(" %")
+        self.reduction_input.setToolTip(
+            "Share of the size to remove: 60 % makes a file 60 % smaller.\n"
+            "Choose a value, then apply it to the selected files or to all files.\n"
+            "0 % leaves a file as it is."
+        )
+        self.reduce_selected_btn = QPushButton("Apply to selected")
+        self.reduce_selected_btn.setToolTip("Set this reduction for the files selected in the list")
+        self.reduce_selected_btn.clicked.connect(
+            lambda: self._set_reduction(self.list_widget.selectedItems()))
+        self.reduce_all_btn = QPushButton("Apply to all")
+        self.reduce_all_btn.setToolTip("Set this reduction for every file of the list")
+        self.reduce_all_btn.clicked.connect(lambda: self._set_reduction(self._items()))
+        reduction_row = QHBoxLayout()
+        reduction_lbl = QLabel("Reduce by:")
+        reduction_lbl.setFixedWidth(90)
+        reduction_row.addWidget(reduction_lbl)
+        reduction_row.addWidget(self.reduction_input)
+        reduction_row.addWidget(self.reduce_selected_btn)
+        reduction_row.addWidget(self.reduce_all_btn)
+        reduction_row.addStretch()
+        reduction_row.addWidget(_make_info_btn(self, "Reduction of each file",
+            "Reduces the size of individual files by compressing their images.\n\n"
+            "60 % asks for a file 60 % smaller. The reduction of each file is\n"
+            "shown next to its name in the list.\n\n"
+            "Text and drawings keep their quality. A file without large images\n"
+            "can therefore hardly be reduced; it is then made as small as\n"
+            "possible, and a message tells you so at the end."))
+        layout.addLayout(reduction_row)
+
+        self.max_size_input = QDoubleSpinBox()
+        self.max_size_input.setRange(0, 100_000)
+        self.max_size_input.setDecimals(2)
+        self.max_size_input.setSuffix(" MB")
+        self.max_size_input.setSpecialValueText("no limit")  # shown for 0
+        self.max_size_input.setToolTip(
+            "Largest size of the output file. Images are compressed until it is met.\n"
+            "0 means no limit."
+        )
+        max_row = QHBoxLayout()
+        max_lbl = QLabel("Max size:")
+        max_lbl.setFixedWidth(90)
+        max_hint = QLabel("for the output file")
+        max_hint.setObjectName("hint")
+        max_row.addWidget(max_lbl)
+        max_row.addWidget(self.max_size_input)
+        max_row.addWidget(max_hint)
+        max_row.addStretch()
+        max_row.addWidget(_make_info_btn(self, "Maximum size of the output",
+            "Compresses the images of the output file until it is no larger\n"
+            "than this size (1 MB = 1,000,000 bytes).\n\n"
+            "Images are compressed no more than needed. The reduction of each\n"
+            "file, if any, is applied first.\n\n"
+            "If the size cannot be reached, the output is saved without the\n"
+            "limit and a message gives the smallest size that is possible."))
+        layout.addLayout(max_row)
+        group.setLayout(layout)
+        return group
+
     # ------------------------------------------------------------------
     # File list helpers
     # ------------------------------------------------------------------
@@ -679,6 +774,26 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
             self.list_widget.item(i).data(Qt.UserRole)
             for i in range(self.list_widget.count())
         ]
+
+    def _items(self) -> list:
+        """Return every item of the file list, in display order."""
+        return [self.list_widget.item(i) for i in range(self.list_widget.count())]
+
+    def _reductions(self) -> list:
+        """Return the reduction of each file, in [0, 1) and in display order."""
+        return [(item.data(_REDUCTION_ROLE) or 0) / 100 for item in self._items()]
+
+    def _set_reduction(self, items: list) -> None:
+        """Set the chosen reduction for *items* and show it next to their names."""
+        if not items:
+            self._set_status("\u26a0  Select files in the list first.", "#E65100")
+            return
+        percent = self.reduction_input.value()
+        for item in items:
+            name = path.basename(item.data(Qt.UserRole))
+            item.setData(_REDUCTION_ROLE, percent)
+            item.setText(f"{name}   (\u2212{percent} %)" if percent else name)
+        self._update_status()
 
     def _add_files(self, filepaths: list) -> None:
         """Append *filepaths* to the list, skipping duplicates and unsupported files.
@@ -812,7 +927,7 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
             "BASIC WORKFLOW\n"
             "  1. Add files  — click \u2018Add Files…\u2019 or drop them onto the list.\n"
             "  2. Order them — drag rows, or use ▲ Up / ▼ Down buttons.\n"
-            "  3. Set options (merge, bookmarks, rotation …).\n"
+            "  3. Set options (merge, bookmarks, rotation, file size …).\n"
             "  4. Choose an output file with \u2018Choose output file…\u2019.\n"
             "  5. Click ▶  Start.\n\n"
             "SUPPORTED FORMATS\n"
@@ -822,7 +937,9 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
             "  Bookmarks   — add a named outline entry per source file.\n"
             "  Recto-verso — interleave front & back pages from a\n"
             "               single-sided scanner scan.\n"
-            "  Rotation    — rotate pages by 90 / 180 / 270°.\n\n"
+            "  Rotation    — rotate pages by 90 / 180 / 270°.\n"
+            "  File size   — compress images, by a percentage for each file\n"
+            "               or down to a maximum size for the output.\n\n"
             "TIPS\n"
             "  • Hover over any control to see a short tooltip.\n"
             "  • Click any ℹ button for a detailed explanation.\n"
@@ -899,10 +1016,11 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
     # ------------------------------------------------------------------
 
     def run(self) -> None:
-        """Validate inputs, then execute the merge / rotate operation.
+        """Validate inputs, then merge, rotate and reduce the files.
 
-        Reads all UI controls and calls :func:`~nupdf.core.merge_pdfs`
-        and/or :func:`~nupdf.core.rotate_pages` as required.  The status
+        Reads all UI controls and calls :func:`~nupdf.core.merge_pdfs`,
+        :func:`~nupdf.core.rotate_pages` and
+        :func:`~nupdf.compress.compress_pdf` as required.  The status
         label is updated at each step.  Any error is shown in a
         :class:`~PyQt5.QtWidgets.QMessageBox` so the window stays open
         for the user to correct the problem.
@@ -931,11 +1049,19 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
         pages_text = self.pages_input.text().strip()
         pages_to_rotate = self._parse_page_range(pages_text) if pages_text else []
 
-        if not do_merge and angle == 0:
+        reductions = self._reductions()
+        max_size = round(self.max_size_input.value() * _MB) or None
+        # Without merging, the reduction of the only file is applied at the end.
+        final_reduction = 0 if do_merge else reductions[0]
+        do_compress = bool(final_reduction or max_size)
+
+        if not do_merge and angle == 0 and not do_compress:
             QMessageBox.information(
                 self, "Nothing to do",
-                "Merge is disabled and the rotation angle is 0 \u2014 nothing to do.\n\n"
-                "Enable 'Merge all files' and/or set a non-zero rotation angle."
+                "Merge is disabled, the rotation angle is 0 and no size reduction "
+                "is set \u2014 nothing to do.\n\n"
+                "Enable 'Merge all files', set a non-zero rotation angle or reduce "
+                "the file size."
             )
             return
 
@@ -949,6 +1075,7 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
 
         # ---- Execute -------------------------------------------------------
         self.run_btn.setEnabled(False)
+        results: list = []
         try:
             if do_merge:
                 self._set_status(f"\u23f3  Merging {len(files)} file(s)\u2026", "#1565C0")
@@ -958,6 +1085,8 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
                     recto_verso=recto_verso,
                     same_file=same_file,
                     bookmark=do_bookmark,
+                    reduction=reductions,
+                    on_reduction=results.append,
                 )
 
             working_path = saving_path if do_merge else files[0]
@@ -978,14 +1107,49 @@ class Form(QDialog):  # pylint: disable=too-many-instance-attributes
                     pages=pages_to_rotate or None,
                     angle=angle,
                 )
+                working_path = saving_path
 
-            self._set_status(f"\u2713  Done!   Saved \u2192 {saving_path}", "#2E7D32")
+            if do_compress:
+                # Last step, because the limit applies to the file that is delivered.
+                self._set_status("\u23f3  Reducing the file size\u2026", "#1565C0")
+                results.append(compress_pdf(working_path, saving_path,
+                                            reduction=final_reduction, max_size=max_size))
+
+            size = path.getsize(saving_path) / _MB
+            self._set_status(
+                f"\u2713  Done!   Saved \u2192 {saving_path} ({size:.2f} MB)", "#2E7D32")
+            self._report_missed(results)
+
+        except SizeLimitError as exc:
+            smallest = exc.smallest_size / _MB
+            saved = ("" if working_path != saving_path else
+                     f"\n\nThe file was saved without the limit:\n{saving_path}")
+            QMessageBox.warning(
+                self, "Maximum size not reached",
+                f"The output cannot be reduced to {max_size / _MB:.2f} MB.\n"
+                f"The smallest possible size is {smallest:.2f} MB.{saved}")
+            self._set_status(
+                f"\u26a0  Maximum size not reached (smallest possible: {smallest:.2f} MB)",
+                "#E65100")
 
         except Exception as exc:  # pylint: disable=broad-exception-caught
             QMessageBox.critical(self, "Error", f"An error occurred:\n\n{exc}")
             self._set_status(f"\u2717  Error: {exc}", "#C62828")
         finally:
             self.run_btn.setEnabled(True)
+
+
+    def _report_missed(self, results: list[SizeResult]) -> None:
+        """Tell which files could not be reduced as much as asked."""
+        missed = [r for r in results if not r.reached]
+        if missed:
+            lines = "\n".join(
+                f"  \u2022 {path.basename(r.path)}: {r.size / _MB:.2f} MB instead of "
+                f"{r.target_size / _MB:.2f} MB" for r in missed)
+            QMessageBox.information(
+                self, "Reduction not fully reached",
+                "These files hold too few images to be reduced as much as asked. "
+                f"They were made as small as possible:\n\n{lines}")
 
 
 def main() -> None:

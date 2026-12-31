@@ -93,6 +93,26 @@ class TestRotatePages:
         rotate_pages(str(simple_pdf), str(out))
         assert out.exists()
 
+    def test_bookmarks_are_kept(self, simple_pdf, multi_page_pdf, tmp_path):
+        """Bookmarks still point to the same pages after a rotation."""
+        merged, out = tmp_path / "merged.pdf", tmp_path / "out.pdf"
+        merge_pdfs([simple_pdf, multi_page_pdf], merged)
+        rotate_pages(merged, out, pages=[1], angle=90)
+        reader = pypdf.PdfReader(str(out))
+        titles = [(o.title, reader.get_destination_page_number(o)) for o in reader.outline]
+        assert titles == [("simple", 0), ("multi", 1)]
+        assert [page.rotation for page in reader.pages] == [0, 90, 0, 0, 0]
+
+    def test_inherited_rotation_is_added_to(self, multi_page_pdf, tmp_path):
+        """A rotation stored on the page tree applies to every page below it."""
+        source, out = tmp_path / "source.pdf", tmp_path / "out.pdf"
+        data = multi_page_pdf.read_bytes()
+        # Same length, so that the offsets of the cross-reference table stay valid.
+        source.write_bytes(data.replace(b"/Type /Pages /Kids", b"/Rotate 90   /Kids"))
+        assert pypdf.PdfReader(str(source)).pages[0].rotation == 90
+        rotate_pages(source, out, pages=[0], angle=90)
+        assert [p.rotation for p in pypdf.PdfReader(str(out)).pages] == [180, 90, 90, 90]
+
 
 # ===========================================================================
 # merge_pdfs
