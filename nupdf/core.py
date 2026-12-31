@@ -17,12 +17,16 @@ Example
 
 from __future__ import annotations
 
+import io
 import os
 from pathlib import Path
-from typing import Optional, Sequence, Union
+from typing import TYPE_CHECKING, Callable, Optional, Sequence, Union
 
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
+
+if TYPE_CHECKING:
+    from nupdf.compress import SizeResult
 
 # ---------------------------------------------------------------------------
 # Type alias
@@ -148,12 +152,16 @@ def rotate_pages(
         writer.write(fh)
 
 
-def merge_pdfs(  # pylint: disable=too-many-locals
+def merge_pdfs(  # pylint: disable=too-many-locals, too-many-arguments
     pdffiles: Sequence[PathLike],
     savingpath: PathLike,
     recto_verso: bool = False,
     same_file: Optional[bool] = None,
     bookmark: bool = True,
+    *,
+    reduction: float | Sequence[float] = 0,
+    max_size: int | str | None = None,
+    on_reduction: Callable[[SizeResult], None] | None = None,
 ) -> None:
     """Merge multiple PDF/image files into a single output PDF.
 
@@ -181,11 +189,27 @@ def merge_pdfs(  # pylint: disable=too-many-locals
     bookmark:
         When *True* (default) a named bookmark is added at the first page
         of each source document using the source filename stem as the title.
+    reduction:
+        Share of the size of each source file to remove, in [0, 1), by
+        compressing its images: 0.6 asks for 60 % less.  One number for all
+        files, or a sequence with one number per file.  When it cannot be
+        reached, the smallest version of the file is used.
+    max_size:
+        Largest size of the output, in bytes or as text (``"5 MB"``, see
+        :func:`nupdf.compress.parse_size`).  It is applied after *reduction*.
+        No limit when *None*.
+    on_reduction:
+        Called with a :class:`nupdf.compress.SizeResult` for each file that
+        has a *reduction*, then for the output if *max_size* is given.
 
     Raises
     ------
     ValueError
-        If *pdffiles* is empty.
+        If *pdffiles* is empty, *reduction* or *max_size* cannot be read, or
+        there are not as many reductions as files.
+    SizeLimitError
+        If the output cannot be reduced to *max_size* (a ValueError, see
+        :class:`nupdf.compress.SizeLimitError`).  Nothing is written.
 
     Examples
     --------
@@ -201,9 +225,24 @@ def merge_pdfs(  # pylint: disable=too-many-locals
 
     >>> merge_pdfs(["fronts.pdf", "backs.pdf"], "sorted.pdf",
     ...            recto_verso=True, same_file=True)
+
+    Halve the size of the first file, and keep the output below 5 MB:
+
+    >>> merge_pdfs(["scan.pdf", "text.pdf"], "small.pdf",
+    ...            reduction=[0.5, 0], max_size="5 MB")
     """
+    # Imported here because nupdf.compress itself needs read_pdf from this module.
+    from nupdf.compress import (  # pylint: disable=import-outside-toplevel, cyclic-import
+        check_reduction, parse_size, reduce_part, write_limited)
+
     if not pdffiles:
         raise ValueError("pdffiles must contain at least one entry.")
+    if reduction is None or isinstance(reduction, (int, float, str)):
+        reduction = [reduction] * len(pdffiles)
+    if len(reduction) != len(pdffiles):
+        raise ValueError(f"got {len(reduction)} reductions for {len(pdffiles)} files")
+    reductions = [check_reduction(r) for r in reduction]
+    limit = parse_size(max_size)
 
     # same_file + recto_verso: merge linearly first, then interleave
     if same_file and recto_verso:
@@ -211,7 +250,7 @@ def merge_pdfs(  # pylint: disable=too-many-locals
 
     writer = PdfWriter()
 
-    for pdf_path in pdffiles:
+    for pdf_path, file_reduction in zip(pdffiles, reductions):
         reader = read_pdf(pdf_path)
         n_pages = len(reader.pages)
 
@@ -229,22 +268,31 @@ def merge_pdfs(  # pylint: disable=too-many-locals
             page_order = list(range(n_pages))
 
         start_page = len(writer.pages)
+        # A file to reduce is first written alone, since its size is the reference.
+        part = PdfWriter() if file_reduction else writer
         for i in page_order:
-            writer.add_page(reader.pages[i])
+            part.add_page(reader.pages[i])
+        if file_reduction:
+            for page in reduce_part(part, pdf_path, file_reduction, on_reduction).pages:
+                writer.add_page(page)
 
         if bookmark:
             title = Path(pdf_path).stem
             writer.add_outline_item(title=title, page_number=start_page)
 
-    with open(savingpath, "wb") as fh:
-        writer.write(fh)
-
-    # Second pass: apply recto-verso interleaving to the combined file
+    # Second pass: apply recto-verso interleaving to the combined file. It is
+    # kept in memory, so that nothing is written if max_size cannot be reached.
     if same_file:
-        merge_pdfs(
-            [savingpath],
-            savingpath,
-            recto_verso=True,
-            same_file=False,
-            bookmark=bookmark,
-        )
+        combined = io.BytesIO()
+        writer.write(combined)
+        pages = PdfReader(combined).pages
+        mid = (len(pages) + 1) // 2
+        writer = PdfWriter()
+        for i in range(mid):
+            writer.add_page(pages[i])
+            if mid + i < len(pages):
+                writer.add_page(pages[mid + i])
+        if bookmark:
+            writer.add_outline_item(title=Path(savingpath).stem, page_number=0)
+
+    write_limited(writer, savingpath, limit, on_reduction)
