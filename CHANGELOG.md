@@ -3,7 +3,21 @@
 All notable changes to nuPDF are listed here, newest first. Versions follow
 [semantic versioning](https://semver.org/).
 
-## 1.3 (unreleased)
+## 1.4 (unreleased)
+
+### Added
+- The size of PDFs can be reduced by compressing their images (module `nupdf.compress`), in two ways that can be combined:
+  - `reduction`, the share of the size of a file to remove (0.6 for 60 % less). It is an option of each file in `FileOptions`, and an argument of `merge_pdfs` (one number, or one per file).
+  - `max_size`, the largest size of the merged PDF, in bytes or as text (`"5 MB"`). It is an argument of `assemble_pdf` and `merge_pdfs`. `SizeLimitError` is raised, with the smallest size that can be reached, when the limit cannot be met; nothing is written then.
+- `compress_pdf` reduces one file with the same two options and keeps its bookmarks, links and forms.
+- `on_reduction` (argument of `assemble_pdf` and `merge_pdfs`) receives the size before and after for each reduced file, as a `SizeResult`.
+- `parse_size` reads sizes such as `"5 MB"` or `"800 kB"`.
+- GUI: a *File size* section sets the reduction of the selected files or of all files, and a maximum size for the output.
+
+### Changed
+- `merge_pdfs` with `same_file=True` no longer writes an intermediate file to the output path.
+
+## 1.3 (2026-12-16)
 
 ### Added
 - `assemble_pdf` (module `nupdf.assemble`) merges files that each have their own options (`FileOptions`, or a dict): pages to keep and their order (`"1-3, 5, 8-end"`, backwards ranges, a page listed twice is copied twice), rotation of all kept pages or of some of them, single-page rotations, recto-verso interleaving and reversal of one file, a bookmark title per file (or none), and a blank page after a file that ends on an odd page. `max_pages` caps the output, for web services.

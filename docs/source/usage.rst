@@ -105,7 +105,87 @@ blank page after a file that ends on an odd page.
 Page specifications are 1-indexed: ``5``, ``1-3``, ``3-1`` (backwards),
 ``8-`` or ``8-end`` (to the last page), ``-3`` (from the first page),
 separated by commas, semicolons or spaces. The steps of one file run in the
-order: select, interleave, reverse, rotate, pad.
+order: select, interleave, reverse, rotate, reduce, pad.
+
+Reducing the size
+~~~~~~~~~~~~~~~~~
+
+The size of a PDF can be reduced by compressing its images (new in 1.4). There
+are two options, which can be combined:
+
++----------------+----------------------+---------------------------------------------+
+| Option         | Applies to           | Value                                       |
++================+======================+=============================================+
+| ``reduction``  | each merged file     | Share of the size to remove, in [0, 1).     |
+|                |                      | ``0.6`` asks for 60 % less, ``0`` (default) |
+|                |                      | leaves the file unchanged.                  |
++----------------+----------------------+---------------------------------------------+
+| ``max_size``   | the merged PDF       | Bytes, or a text such as ``"5 MB"``,        |
+|                |                      | ``"800 kB"`` or ``"2 MiB"``. ``None``       |
+|                |                      | (default) sets no limit.                    |
++----------------+----------------------+---------------------------------------------+
+
+.. code-block:: python
+
+   from nupdf import assemble_pdf, compress_pdf, merge_pdfs
+
+   # A reduction for one file only
+   assemble_pdf([("scan.pdf", {"reduction": 0.6}), "report.pdf"], "out.pdf")
+
+   # A maximum size for the merged PDF
+   assemble_pdf(["scan.pdf", "report.pdf"], "out.pdf", max_size="5 MB")
+
+   # merge_pdfs takes one reduction for all files, or one per file
+   merge_pdfs(["scan.pdf", "report.pdf"], "out.pdf", reduction=[0.6, 0], max_size="5 MB")
+
+   # One file, without merging; bookmarks, links and forms are kept
+   compress_pdf("scan.pdf", "small.pdf", reduction=0.5)
+
+With both options, each file is reduced first. The merged PDF is then
+compressed further if it is still larger than ``max_size``.
+
+**Reference size.** The reduction of a file refers to its kept pages written
+alone as a PDF, or to the size of the file on disk if that is smaller. If two
+pages of a long scan are kept, a reduction of 0.5 thus halves the size of these
+two pages.
+
+**What is compressed.** Images are encoded as JPEG in 20 levels, from quality
+90 and at most 4000 pixels on the long side to quality 30 and 1000 pixels
+(about 85 dpi on an A4 page). The first level that meets the requested size is
+used, so that images lose no more quality than needed. An image is replaced
+only when its new version is smaller. Text, fonts and drawings keep their
+quality. Black and white (1-bit) images, transparency masks and images smaller
+than 4 kB are left as they are. A PDF without large images can therefore hardly
+be reduced.
+
+**When the size cannot be reached.** If a ``reduction`` cannot be reached, the
+smallest version of the file is used and a warning is logged. If ``max_size``
+cannot be reached, :class:`~nupdf.compress.SizeLimitError` is raised and no file
+is written. The exception gives the smallest size that can be reached, and the
+same call with this size succeeds:
+
+.. code-block:: python
+
+   from nupdf import SizeLimitError
+
+   try:
+       assemble_pdf(files, "out.pdf", max_size="1 MB")
+   except SizeLimitError as error:
+       assemble_pdf(files, "out.pdf", max_size=error.smallest_size)
+
+**Sizes obtained.** ``on_reduction`` is called with a
+:class:`~nupdf.compress.SizeResult` for each file that has a reduction, then for
+the merged PDF if ``max_size`` is given:
+
+.. code-block:: python
+
+   def show(result):
+       print(result.path, result.original_size, "->", result.size, result.reached)
+
+   assemble_pdf([("scan.pdf", {"reduction": 0.6})], "out.pdf", on_reduction=show)
+
+The compression takes up to about one second per A4 page scanned at 300 dpi.
+A digital signature is no longer valid once a file is reduced.
 
 Page-range syntax (GUI)
 -----------------------
@@ -154,7 +234,7 @@ Install the ``gui`` extra, then launch the interface with the ``nupdf`` command
     pip install "nupdf[gui]"
     nupdf
 
-The window has four sections, worked through from top to bottom, and a
+The window has five sections, worked through from top to bottom, and a
 **▶ Start** button that runs the operation. Every control has a tooltip, every
 option has an **ℹ** button with a longer explanation, and **❓ How to use** opens
 a quick-start guide.
@@ -191,7 +271,14 @@ a quick-start guide.
 +-----------------------------------------+-----------------------------------------------------+
 | Pages                                   | Page-range string (see above); empty = all pages    |
 +-----------------------------------------+-----------------------------------------------------+
-| **4 · Output**                                                                                |
+| **4 · File size** (optional)                                                                  |
++-----------------------------------------+-----------------------------------------------------+
+| Reduce by                               | Reduction in percent, applied to the selected files |
+|                                         | or to all files; shown next to the file names       |
++-----------------------------------------+-----------------------------------------------------+
+| Max size                                | Largest size of the output in MB; 0 = no limit      |
++-----------------------------------------+-----------------------------------------------------+
+| **5 · Output**                                                                                |
 +-----------------------------------------+-----------------------------------------------------+
 | Choose output file…                     | Choose where to write the output PDF                |
 +-----------------------------------------+-----------------------------------------------------+
