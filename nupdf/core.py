@@ -100,7 +100,8 @@ def rotate_pages(
 
     The rotation is **clockwise**.  Only multiples of 90° are supported by the
     PDF specification; non-multiples are rounded down to the nearest 90°.
-    Angles outside ``[0, 360)`` are normalised automatically.
+    Angles outside ``[0, 360)`` are normalised automatically.  Bookmarks, links
+    and form fields of the input are kept.
 
     Parameters
     ----------
@@ -136,17 +137,14 @@ def rotate_pages(
     angle = 90 * int(angle / 90)
     angle = ((angle % 360) + 360) % 360
 
-    reader = read_pdf(path)
-    writer = PdfWriter()
+    # Clone the whole document: adding its pages one by one to an empty writer
+    # would lose the bookmarks, the form fields and the metadata.
+    writer = PdfWriter(clone_from=read_pdf(path))
+    pages_set = set(pages) if pages is not None else None
 
-    n_pages = len(reader.pages)
-    pages_set = set(pages) if pages is not None else set(range(n_pages))
-
-    for i in range(n_pages):
-        page = reader.pages[i]
-        if i in pages_set:
+    for i, page in enumerate(writer.pages):
+        if pages_set is None or i in pages_set:
             page.rotate(angle)
-        writer.add_page(page)
 
     with open(savingpath, "wb") as fh:
         writer.write(fh)

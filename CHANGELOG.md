@@ -17,6 +17,9 @@ All notable changes to nuPDF are listed here, newest first. Versions follow
 ### Changed
 - `merge_pdfs` with `same_file=True` no longer writes an intermediate file to the output path.
 
+### Fixed
+- `rotate_pages` keeps the bookmarks, form fields and metadata of the PDF. In the GUI, a rotation after a merge removed the bookmarks.
+
 ## 1.3 (2026-12-16)
 
 ### Added
